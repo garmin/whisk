@@ -193,7 +193,7 @@ def parse_conf_file(path):
     with path.open("r") as f:
         conf_str = f.read()
 
-    conf = yaml.load(conf_str, Loader=yaml.Loader)
+    conf = yaml.load(conf_str, Loader=yaml.SafeLoader)
 
     if not "version" in conf:
         print("Config file '%s' missing version" % sys_args.conf)
@@ -208,7 +208,7 @@ def parse_conf_file(path):
     # Re-parse, expanding variables
     env = os.environ.copy()
     env["WHISK_PROJECT_ROOT"] = project_root.absolute()
-    conf = yaml.load(conf_str, Loader=yaml.Loader)
+    conf = yaml.load(conf_str, Loader=yaml.SafeLoader)
 
     # Recursively do environment substitution on all strings
     def substitute(item):
@@ -292,7 +292,7 @@ def configure(sys_args):
     if not user_args.no_config:
         try:
             with cache_path.open("r") as f:
-                cache = yaml.load(f, Loader=yaml.Loader)
+                cache = yaml.load(f, Loader=yaml.SafeLoader)
         except OSError:
             pass
 
@@ -822,7 +822,7 @@ def validate(args):
 
     try:
         with args.conf.open("r") as f, SCHEMA_FILE.open("r") as schema:
-            jsonschema.validate(yaml.load(f, Loader=yaml.Loader), json.load(schema))
+            jsonschema.validate(yaml.load(f, Loader=yaml.SafeLoader), json.load(schema))
     except jsonschema.ValidationError as e:
         print(e)
         ret = 1

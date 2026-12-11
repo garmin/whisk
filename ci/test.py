@@ -191,6 +191,33 @@ class WhiskCommandTests(WhiskTests, unittest.TestCase):
             p.returncode, 0, "Validation passed with:\n%s" % p.stdout.decode("utf-8")
         )
 
+    def test_validate_python_tag(self):
+        marker = self.project_root / "marker"
+
+        # Validating a conf must not construct Python objects from YAML tags
+        self.write_conf(
+            """\
+            ---
+            version: 2
+            versions:
+                dunfell:
+                    oeinit: {ROOT}/ci/dummy-init
+                    tags:
+                        x: !!python/object/apply:os.system ["touch {marker}"]
+            """.format(
+                ROOT=ROOT, marker=marker
+            )
+        )
+        p = subprocess.run(
+            [ROOT / "bin" / "whisk", "validate", self.conf_file],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        )
+        self.assertFalse(marker.exists(), "YAML tag ran a command during validate")
+        self.assertNotEqual(
+            p.returncode, 0, "Validation passed with:\n%s" % p.stdout.decode("utf-8")
+        )
+
 
 class WhiskConfParseTests(WhiskTests, unittest.TestCase):
     def setUp(self):
@@ -275,6 +302,46 @@ class WhiskConfParseTests(WhiskTests, unittest.TestCase):
             """,
             success=False,
         )
+
+    def test_python_tag(self):
+        marker = self.project_root / "marker"
+
+        self.write_conf(
+            """
+            version: 2
+            defaults:
+                product: test-dunfell
+                mode: mode
+                site: site
+
+            versions:
+                dunfell:
+                    oeinit: {ROOT}/ci/dummy-init
+
+            products:
+                test-dunfell:
+                    default_version: dunfell
+
+            modes:
+                mode:
+                    tags:
+                        x: !!python/object/apply:os.system ["touch {marker}"]
+
+            sites:
+                site: {{}}
+
+            """.format(
+                ROOT=ROOT, marker=marker
+            )
+        )
+
+        self.assertShellCode(
+            """\
+            . init-build-env
+            """,
+            success=False,
+        )
+        self.assertFalse(marker.exists(), "YAML tag in conf ran a command")
 
     def test_maintainers(self):
         self.write_conf(
@@ -1143,6 +1210,22 @@ class WhiskInitTests(WhiskTests, unittest.TestCase):
                 "WHISK_CONF_PRODUCT": "test-zeus",
             },
         )
+
+    def test_python_tag_in_cache(self):
+        marker = self.project_root / "marker"
+
+        with (self.project_root / ".config.yaml").open("w") as f:
+            f.write(
+                'cache_version: !!python/object/apply:os.system ["touch %s"]\n' % marker
+            )
+
+        self.assertShellCode(
+            """\
+            . init-build-env --product=test-dunfell --mode=modeA --site=siteA
+            """,
+            success=False,
+        )
+        self.assertFalse(marker.exists(), "YAML tag in cache ran a command")
 
 
 class WhiskNonMulticonfigTests(WhiskTests, unittest.TestCase):
